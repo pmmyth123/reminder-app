@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบช่วยเตือนความจำและแจ้งเตือน</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Noto Sans Thai', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.5); }
+      70% { transform: scale(1); box-shadow: 0 0 0 12px rgba(79, 70, 229, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(79, 70, 229, 0); }
+    }
+    .alarm-pulse {
+      animation: pulseRing 1.6s infinite;
+    }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background-color: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="bell-ring" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">ระบบช่วยเตือนความจำ</h1>
+          <p id="liveClock" class="text-xs text-slate-500 font-medium truncate">กำลังโหลดเวลา...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btnSoundToggle" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition" title="เปิด/ปิดเสียงแจ้งเตือน">
+          <i data-lucide="volume-2" class="w-4 h-4 text-indigo-600"></i>
+          <span class="hidden sm:inline">เสียง: เปิด</span>
+        </button>
+
+        <button id="btnNotifyPerm" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition" title="ขอสิทธิ์แจ้งเตือนผ่านเบราว์เซอร์">
+          <i data-lucide="bell" class="w-4 h-4 text-slate-500"></i>
+          <span id="notifyPermLabel" class="hidden md:inline">เปิดแจ้งเตือน</span>
+        </button>
+
+        <button id="btnQuickTest" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition" title="สร้างการเตือนทดสอบใน 5 วินาที">
+          <i data-lucide="zap" class="w-4 h-4"></i>
+          <span>ทดสอบ 5 วิ</span>
+        </button>
+
+        <button id="btnOpenAddModal" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>เพิ่มรายการ</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- Status Summary Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="สรุปสถานะการเตือน">
+      <button type="button" data-status-filter="all" class="status-card text-left p-3.5 rounded-xl bg-white border-2 border-indigo-600 shadow-sm transition hover:shadow">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500">ทั้งหมด</span>
+          <span class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
+            <i data-lucide="layers" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div id="statAll" class="mt-2 text-2xl font-bold text-slate-900">0</div>
+      </button>
+
+      <button type="button" data-status-filter="upcoming" class="status-card text-left p-3.5 rounded-xl bg-white border border-slate-200 shadow-sm transition hover:shadow">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500">กำลังจะถึง</span>
+          <span class="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <i data-lucide="clock" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div id="statUpcoming" class="mt-2 text-2xl font-bold text-indigo-600">0</div>
+      </button>
+
+      <button type="button" data-status-filter="overdue" class="status-card text-left p-3.5 rounded-xl bg-white border border-slate-200 shadow-sm transition hover:shadow">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500">เลยกำหนด</span>
+          <span class="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+            <i data-lucide="alert-circle" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div id="statOverdue" class="mt-2 text-2xl font-bold text-rose-600">0</div>
+      </button>
+
+      <button type="button" data-status-filter="completed" class="status-card text-left p-3.5 rounded-xl bg-white border border-slate-200 shadow-sm transition hover:shadow">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500">เสร็จแล้ว</span>
+          <span class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div id="statCompleted" class="mt-2 text-2xl font-bold text-emerald-600">0</div>
+      </button>
+    </section>
+
+    <!-- Search, Filter & Utility Bar -->
+    <section class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+      <div class="relative flex-1 min-w-0">
+        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+        <input id="searchInput" type="text" placeholder="ค้นหาชื่อรายการ หรือรายละเอียด..." class="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="categoryFilter" class="px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="all">ทุกหมวดหมู่</option>
+          <option value="work">งาน</option>
+          <option value="personal">ส่วนตัว</option>
+          <option value="meeting">ประชุม</option>
+          <option value="health">สุขภาพ</option>
+          <option value="other">อื่นๆ</option>
+        </select>
+
+        <select id="sortSelect" class="px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="time-asc">เรียง: ใกล้ถึงเวลาสุด</option>
+          <option value="priority">เรียง: ความสำคัญสูงก่อน</option>
+          <option value="newest">เรียง: สร้างล่าสุด</option>
+        </select>
+
+        <button id="btnExportAllIcs" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 transition" title="ส่งออกรายการที่ยังไม่เสร็จเป็นไฟล์ปฏิทิน .ics">
+          <i data-lucide="calendar-arrow-down" class="w-4 h-4 text-slate-500"></i>
+          <span>ส่งออก .ics</span>
+        </button>
+
+        <button id="btnClearCompleted" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition" title="ล้างรายการที่ทำเสร็จแล้ว">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">ล้างที่เสร็จ</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Reminder List -->
+    <section aria-label="รายการช่วยเตือนความจำ">
+      <div id="reminderList" class="space-y-3"></div>
+      <div id="emptyState" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+        <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-3">
+          <i data-lucide="calendar-check" class="w-6 h-6"></i>
+        </div>
+        <h2 class="text-base font-semibold text-slate-800">ไม่พบรายการแจ้งเตือนในหมวดนี้</h2>
+        <p class="text-sm text-slate-500 mt-1">กดปุ่ม "เพิ่มรายการ" เพื่อสร้างการเตือนใหม่ หรือปรับตัวกรองการค้นหา</p>
+        <button id="btnEmptyAdd" type="button" class="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>เพิ่มรายการแรก</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Add / Edit Reminder Modal -->
+  <div id="formModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] overflow-y-auto scrollbar-thin">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+        <h2 id="formModalTitle" class="text-base font-bold text-slate-900">เพิ่มรายการช่วยเตือน</h2>
+        <button id="btnCloseFormModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition" aria-label="ปิดหน้าต่าง">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="reminderForm" class="p-5 space-y-4">
+        <input type="hidden" id="editId" value="" />
+
+        <div>
+          <label for="inputTitle" class="block text-sm font-medium text-slate-700 mb-1">ชื่อรายการเตือน <span class="text-rose-500">*</span></label>
+          <input id="inputTitle" type="text" required maxlength="120" placeholder="เช่น ส่งรายงานประจำสัปดาห์, กินยา, ประชุมทีม" class="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="inputDatetime" class="block text-sm font-medium text-slate-700">วันและเวลาแจ้งเตือน <span class="text-rose-500">*</span></label>
+          </div>
+          <input id="inputDatetime" type="datetime-local" required class="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+          <div class="flex flex-wrap gap-1.5 mt-2">
+            <button type="button" data-preset="1m" class="preset-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">+1 นาที</button>
+            <button type="button" data-preset="15m" class="preset-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">+15 นาที</button>
+            <button type="button" data-preset="1h" class="preset-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">+1 ชั่วโมง</button>
+            <button type="button" data-preset="tomorrow9" class="preset-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">พรุ่งนี้ 09:00</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="inputCategory" class="block text-xs font-medium text-slate-700 mb-1">หมวดหมู่</label>
+            <select id="inputCategory" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="work">งาน</option>
+              <option value="personal">ส่วนตัว</option>
+              <option value="meeting">ประชุม</option>
+              <option value="health">สุขภาพ</option>
+              <option value="other">อื่นๆ</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="inputPriority" class="block text-xs font-medium text-slate-700 mb-1">ความสำคัญ</label>
+            <select id="inputPriority" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="medium">ปานกลาง</option>
+              <option value="high">สูง</option>
+              <option value="low">ต่ำ</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="inputRepeat" class="block text-xs font-medium text-slate-700 mb-1">การทำซ้ำ</label>
+            <select id="inputRepeat" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="none">ไม่ทำซ้ำ</option>
+              <option value="daily">ทุกวัน</option>
+              <option value="weekly">ทุกสัปดาห์</option>
+              <option value="monthly">ทุกเดือน</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="inputNotes" class="block text-sm font-medium text-slate-700 mb-1">รายละเอียดเพิ่มเติม (ไม่บังคับ)</label>
+          <textarea id="inputNotes" rows="3" maxlength="500" placeholder="บันทึกโน้ต ลิงก์ หรือสิ่งที่ต้องเตรียม..." class="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none"></textarea>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+          <button id="btnCancelForm" type="button" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition">ยกเลิก</button>
+          <button id="btnSubmitForm" type="submit" class="px-5 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition">บันทึกการเตือน</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Active Alarm Alert Modal -->
+  <div id="alarmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-indigo-200 w-full max-w-md overflow-hidden">
+      <div class="bg-indigo-600 px-6 py-5 text-white flex items-center gap-4">
+        <div class="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center shrink-0 alarm-pulse">
+          <i data-lucide="bell-ring" class="w-6 h-6 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <p class="text-xs font-medium text-indigo-100 uppercase tracking-wide">ถึงเวลาแจ้งเตือนแล้ว</p>
+          <h2 id="alarmTitle" class="text-lg font-bold truncate mt-0.5">ชื่อรายการ</h2>
+        </div>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <div class="flex items-center gap-2 text-sm text-slate-600">
+          <i data-lucide="clock" class="w-4 h-4 text-indigo-500 shrink-0"></i>
+          <span id="alarmTimeText">เวลา</span>
+          <span id="alarmQueueBadge" class="hidden ml-auto text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700"></span>
+        </div>
+
+        <p id="alarmNotes" class="hidden text-sm text-slate-700 bg-slate-50 rounded-xl p-3.5 border border-slate-100 whitespace-pre-wrap"></p>
+
+        <div class="space-y-2.5 pt-1">
+          <button id="btnAlarmDone" type="button" class="w-full py-2.5 px-4 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm transition flex items-center justify-center gap-2">
+            <i data-lucide="check" class="w-4 h-4"></i>
+            <span>ทำเสร็จแล้ว</span>
+          </button>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-snooze="5" class="snooze-btn py-2 px-2 rounded-lg text-xs font-medium border border-slate-200 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 transition">เลื่อน 5 น.</button>
+            <button type="button" data-snooze="15" class="snooze-btn py-2 px-2 rounded-lg text-xs font-medium border border-slate-200 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 transition">เลื่อน 15 น.</button>
+            <button type="button" data-snooze="60" class="snooze-btn py-2 px-2 rounded-lg text-xs font-medium border border-slate-200 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 transition">เลื่อน 1 ชม.</button>
+          </div>
+
+          <button id="btnAlarmDismiss" type="button" class="w-full py-2 px-4 rounded-lg text-xs font-medium text-slate-500 hover:bg-slate-100 transition">ปิดหน้าต่างนี้</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs sm:max-w-sm pointer-events-none"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'thai_smart_reminders_v1';
+      const SOUND_KEY = 'thai_smart_reminders_sound_v1';
+
+      const CATEGORY_META = {
+        work: { label: 'งาน', bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200' },
+        personal: { label: 'ส่วนตัว', bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200' },
+        meeting: { label: 'ประชุม', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
+        health: { label: 'สุขภาพ', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
+        other: { label: 'อื่นๆ', bg: 'bg-slate-100', text: 'text-slate-700', border: 'border-slate-200' }
+      };
+
+      const PRIORITY_META = {
+        high: { label: 'สำคัญมาก', dot: 'bg-rose-500', weight: 3 },
+        medium: { label: 'ปานกลาง', dot: 'bg-amber-500', weight: 2 },
+        low: { label: 'ทั่วไป', dot: 'bg-slate-400', weight: 1 }
+      };
+
+      const REPEAT_META = {
+        none: '',
+        daily: 'ทุกวัน',
+        weekly: 'ทุกสัปดาห์',
+        monthly: 'ทุกเดือน'
+      };
+
+      let state = {
+        reminders: [],
+        statusFilter: 'all',
+        categoryFilter: 'all',
+        sortBy: 'time-asc',
+        searchQuery: '',
+        soundEnabled: true,
+        alarmQueue: [],
+        activeAlarmId: null
+      };
+
+      let audioCtx = null;
+      let tickInterval = null;
+
+      // Safe localStorage helpers
+      function loadStorage() {
+        try {
+          const savedSound = localStorage.getItem(SOUND_KEY);
+          if (savedSound !== null) {
+            state.soundEnabled = savedSound === 'true';
+          }
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              state.reminders = parsed;
+              return;
+            }
+          }
+        } catch (e) {
+          // Fallback to in-memory
+        }
+        // Seed initial helpful sample reminders relative to current time
+        const now = Date.now();
+        state.reminders = [
+          {
+            id: generateId(),
+            title: 'ดื่มน้ำพักสายตา 5 นาที',
+            datetime: now + 20 * 60 * 1000,
+            category: 'health',
+            priority: 'low',
+            repeat: 'daily',
+            notes: 'ลุกยืดเส้นยืดสายและพักสายตาจากหน้าจอ',
+            completed: false,
+            notified: false,
+            createdAt: now - 3000
+          },
+          {
+            id: generateId(),
+            title: 'ตรวจเช็กตารางงานและอีเมลสำคัญ',
+            datetime: now + 2 * 60 * 60 * 1000,
+            category: 'work',
+            priority: 'high',
+            repeat: 'none',
+            notes: 'ทบทวนรายการงานเร่งด่วนประจำวัน',
+            completed: false,
+            notified: false,
+            createdAt: now - 2000
+          },
+          {
+            id: generateId(),
+            title: 'สรุปแผนงานประจำสัปดาห์',
+            datetime: getTomorrowAt(9, 0),
+            category: 'meeting',
+            priority: 'medium',
+            repeat: 'weekly',
+            notes: 'เตรียมหัวข้ออัปเดตความคืบหน้า',
+            completed: false,
+            notified: false,
+            createdAt: now - 1000
+          }
+        ];
+        saveStorage();
+      }
+
+      function saveStorage() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.reminders));
+          localStorage.setItem(SOUND_KEY, String(state.soundEnabled));
+        } catch (e) {
+          // Ignore storage restrictions
+        }
+      }
+
+      function generateId() {
+        return 'rem_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function getTomorrowAt(hour, minute) {
+        const d = new Date();
+        d.setDate(d.getDate() + 1);
+        d.setHours(hour, minute, 0, 0);
+        return d.getTime();
+      }
+
+      function toDatetimeLocalValue(ts) {
+        const d = new Date(ts);
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+
+      function formatThaiDateTime(ts) {
+        const d = new Date(ts);
+        try {
+          return new Intl.DateTimeFormat('th-TH', {
+            dateStyle: 'medium',
+            timeStyle: 'short'
+          }).format(d) + ' น.';
+        } catch (e) {
+          return d.toLocaleString('th-TH');
+        }
+      }
+
+      function formatCountdown(ts, completed) {
+        if (completed) return { text: 'เสร็จแล้ว', tone: 'emerald' };
+        const diff = ts - Date.now();
+        const abs = Math.abs(diff);
+        const sec = Math.floor(abs / 1000);
+        const min = Math.floor(sec / 60);
+        const hr = Math.floor(min / 60);
+        const day = Math.floor(hr / 24);
+
+        let span = '';
+        if (day > 0) {
+          span = `${day} วัน ${hr % 24} ชม.`;
+        } else if (hr > 0) {
+          span = `${hr} ชม. ${min % 60} นาที`;
+        } else if (min > 0) {
+          span = `${min} นาที ${sec % 60} วิ`;
+        } else {
+          span = `${sec} วินาที`;
+        }
+
+        if (diff <= 0) {
+          return { text: `เลยกำหนด ${span}`, tone: 'rose' };
+        }
+        if (diff <= 15 * 60 * 1000) {
+          return { text: `อีก ${span}`, tone: 'amber' };
+        }
+        return { text: `อีก ${span}`, tone: 'indigo' };
+      }
+
+      // Synthesized pleasant notification chime via Web Audio API
+      function playChime() {
+        if (!state.soundEnabled) return;
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+          if (!audioCtx) {
+            audioCtx = new AudioContextClass();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+          const now = audioCtx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
+          notes.forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.13);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.13);
+            gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.13 + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.13 + 0.45);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + idx * 0.13);
+            osc.stop(now + idx * 0.13 + 0.5);
+          });
+        } catch (e) {
+          // Audio blocked before gesture or unsupported
+        }
+      }
+
+      // Browser Notification API helper
+      function updateNotificationButton() {
+        const btn = document.getElementById('btnNotifyPerm');
+        const label = document.getElementById('notifyPermLabel');
+        if (!btn || !label) return;
+        try {
+          if (!('Notification' in window)) {
+            label.textContent = 'แจ้งเตือนในหน้าเว็บ';
+            btn.title = 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือนระบบ จะแสดงผลบนหน้าเว็บแทน';
+            return;
+          }
+          if (Notification.permission === 'granted') {
+            label.textContent = 'แจ้งเตือน: เปิด';
+            btn.classList.add('border-emerald-200', 'bg-emerald-50', 'text-emerald-700');
+            btn.classList.remove('border-slate-200', 'bg-white', 'text-slate-700');
+          } else if (Notification.permission === 'denied') {
+            label.textContent = 'แจ้งเตือนถูกบล็อก';
+            btn.classList.remove('border-emerald-200', 'bg-emerald-50', 'text-emerald-700');
+          } else {
+            label.textContent = 'เปิดแจ้งเตือน';
+            btn.classList.remove('border-emerald-200', 'bg-emerald-50', 'text-emerald-700');
+          }
+        } catch (e) {
+          label.textContent = 'แจ้งเตือนในหน้าเว็บ';
+        }
+      }
+
+      function requestBrowserNotification() {
+        try {
+          if (!('Notification' in window)) {
+            showToast('อุปกรณ์นี้ไม่รองรับการแจ้งเตือนนอกหน้าเว็บ ระบบจะแจ้งเตือนผ่านหน้าจอและเสียงแทน', 'info');
+            return;
+          }
+          if (Notification.permission === 'granted') {
+            showToast('เปิดสิทธิ์การแจ้งเตือนผ่านเบราว์เซอร์เรียบร้อยแล้ว', 'success');
+            return;
+          }
+          Notification.requestPermission().then((perm) => {
+            updateNotificationButton();
+            if (perm === 'granted') {
+              showToast('อนุญาตการแจ้งเตือนเรียบร้อยแล้ว', 'success');
+            } else {
+              showToast('ไม่ได้รับสิทธิ์แจ้งเตือนระบบ จะใช้การแจ้งเตือนบนหน้าเว็บและเสียงแทน', 'info');
+            }
+          }).catch(() => {
+            showToast('จะใช้การแจ้งเตือนบนหน้าเว็บและเสียงเป็นหลัก', 'info');
+          });
+        } catch (e) {
+          showToast('จะใช้การแจ้งเตือนบนหน้าเว็บและเสียงเป็นหลัก', 'info');
+        }
+      }
+
+      function sendBrowserNotification(rem) {
+        try {
+          if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification('⏰ เตือนความจำ: ' + rem.title, {
+              body: rem.notes ? rem.notes : `ถึงเวลากำหนด (${formatThaiDateTime(rem.datetime)})`,
+              tag: rem.id
+            });
+          }
+        } catch (e) {
+          // Silently rely on in-page modal & sound
+        }
+      }
+
+      // Toast UI
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        if (!container) return;
+        const colors = {
+          success: 'bg-emerald-600 text-white',
+          error: 'bg-rose-600 text-white',
+          info: 'bg-slate-800 text-white'
+        };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+        el.textContent = message;
+        container.appendChild(el);
+        requestAnimationFrame(() => {
+          el.classList.remove('translate-y-2', 'opacity-0');
+        });
+        setTimeout(() => {
+          el.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => el.remove(), 300);
+        }, 3200);
+      }
+
+      // ICS Calendar Export
+      function formatIcsDate(ts) {
+        const d = new Date(ts);
+        return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+      }
+
+      function escapeIcsText(str) {
+        return (str || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+      }
+
+      function downloadIcs(reminders, filename) {
+        if (!reminders.length) {
+          showToast('ไม่มีรายการสำหรับส่งออก', 'error');
+          return;
+        }
+        const lines = [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'PRODID:-//Thai Smart Reminder//TH',
+          'CALSCALE:GREGORIAN'
+        ];
+        reminders.forEach((r) => {
+          const start = formatIcsDate(r.datetime);
+          const end = formatIcsDate(r.datetime + 15 * 60 * 1000);
+          lines.push('BEGIN:VEVENT');
+          lines.push('UID:' + r.id + '@smart-reminder.local');
+          lines.push('DTSTAMP:' + formatIcsDate(Date.now()));
+          lines.push('DTSTART:' + start);
+          lines.push('DTEND:' + end);
+          lines.push('SUMMARY:' + escapeIcsText(r.title));
+          if (r.notes) lines.push('DESCRIPTION:' + escapeIcsText(r.notes));
+          if (r.repeat === 'daily') lines.push('RRULE:FREQ=DAILY');
+          if (r.repeat === 'weekly') lines.push('RRULE:FREQ=WEEKLY');
+          if (r.repeat === 'monthly') lines.push('RRULE:FREQ=MONTHLY');
+          lines.push('BEGIN:VALARM');
+          lines.push('TRIGGER:-PT0M');
+          lines.push('ACTION:DISPLAY');
+          lines.push('DESCRIPTION:' + escapeIcsText(r.title));
+          lines.push('END:VALARM');
+          lines.push('END:VEVENT');
+        });
+        lines.push('END:VCALENDAR');
+
+        const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('ดาวน์โหลดไฟล์ปฏิทิน (.ics) เรียบร้อยแล้ว', 'success');
+      }
+
+      // Next recurring timestamp
+      function computeNextOccurrence(ts, repeat) {
+        const d = new Date(ts);
+        if (repeat === 'daily') d.setDate(d.getDate() + 1);
+        else if (repeat === 'weekly') d.setDate(d.getDate() + 7);
+        else if (repeat === 'monthly') d.setMonth(d.getMonth() + 1);
+        return d.getTime();
+      }
+
+      // Complete or toggle reminder
+      function toggleComplete(id) {
+        const rem = state.reminders.find((r) => r.id === id);
+        if (!rem) return;
+        const willComplete = !rem.completed;
+        rem.completed = willComplete;
+
+        if (willComplete && rem.repeat && rem.repeat !== 'none') {
+          const nextTs = computeNextOccurrence(rem.datetime, rem.repeat);
+          state.reminders.push({
+            id: generateId(),
+            title: rem.title,
+            datetime: nextTs,
+            category: rem.category,
+            priority: rem.priority,
+            repeat: rem.repeat,
+            notes: rem.notes,
+            completed: false,
+            notified: false,
+            createdAt: Date.now()
+          });
+          showToast(`ทำเสร็จแล้ว และสร้างรอบถัดไป (${REPEAT_META[rem.repeat]}) อัตโนมัติ`, 'success');
+        } else if (willComplete) {
+          showToast('ทำเครื่องหมายเสร็จเรียบร้อยแล้ว', 'success');
+        } else {
+          if (rem.datetime > Date.now()) rem.notified = false;
+        }
+        saveStorage();
+        renderAll();
+      }
+
+      function deleteReminder(id) {
+        state.reminders = state.reminders.filter((r) => r.id !== id);
+        state.alarmQueue = state.alarmQueue.filter((aid) => aid !== id);
+        if (state.activeAlarmId === id) {
+          advanceAlarmModal();
+        }
+        saveStorage();
+        renderAll();
+        showToast('ลบรายการเรียบร้อยแล้ว', 'info');
+      }
+
+      // Alarm Modal Logic
+      function enqueueAlarm(rem) {
+        if (state.activeAlarmId === rem.id || state.alarmQueue.includes(rem.id)) return;
+        state.alarmQueue.push(rem.id);
+        playChime();
+        sendBrowserNotification(rem);
+        if (!state.activeAlarmId) {
+          advanceAlarmModal();
+        } else {
+          updateAlarmModalUI();
+        }
+      }
+
+      function advanceAlarmModal() {
+        const modal = document.getElementById('alarmModal');
+        if (state.alarmQueue.length === 0) {
+          state.activeAlarmId = null;
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          return;
+        }
+        const nextId = state.alarmQueue.shift();
+        const rem = state.reminders.find((r) => r.id === nextId && !r.completed);
+        if (!rem) {
+          advanceAlarmModal();
+          return;
+        }
+        state.activeAlarmId = rem.id;
+        updateAlarmModalUI();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function updateAlarmModalUI() {
+        const rem = state.reminders.find((r) => r.id === state.activeAlarmId);
+        if (!rem) return;
+        document.getElementById('alarmTitle').textContent = rem.title;
+        document.getElementById('alarmTimeText').textContent = formatThaiDateTime(rem.datetime);
+        const notesEl = document.getElementById('alarmNotes');
+        if (rem.notes && rem.notes.trim()) {
+          notesEl.textContent = rem.notes;
+          notesEl.classList.remove('hidden');
+        } else {
+          notesEl.classList.add('hidden');
+        }
+        const qBadge = document.getElementById('alarmQueueBadge');
+        if (state.alarmQueue.length > 0) {
+          qBadge.textContent = `+ อีก ${state.alarmQueue.length} รายการ`;
+          qBadge.classList.remove('hidden');
+        } else {
+          qBadge.classList.add('hidden');
+        }
+      }
+
+      function snoozeActiveAlarm(minutes) {
+        const rem = state.reminders.find((r) => r.id === state.activeAlarmId);
+        if (rem) {
+          rem.datetime = Date.now() + minutes * 60 * 1000;
+          rem.notified = false;
+          saveStorage();
+          showToast(`เลื่อนการแจ้งเตือนออกไปอีก ${minutes} นาที`, 'info');
+        }
+        advanceAlarmModal();
+        renderAll();
+      }
+
+      // Form Modal Logic
+      function openFormModal(reminder = null) {
+        const modal = document.getElementById('formModal');
+        const titleEl = document.getElementById('formModalTitle');
+        const editId = document.getElementById('editId');
+        const inputTitle = document.getElementById('inputTitle');
+        const inputDatetime = document.getElementById('inputDatetime');
+        const inputCategory = document.getElementById('inputCategory');
+        const inputPriority = document.getElementById('inputPriority');
+        const inputRepeat = document.getElementById('inputRepeat');
+        const inputNotes = document.getElementById('inputNotes');
+
+        if (reminder) {
+          titleEl.textContent = 'แก้ไขรายการช่วยเตือน';
+          editId.value = reminder.id;
+          inputTitle.value = reminder.title;
+          inputDatetime.value = toDatetimeLocalValue(reminder.datetime);
+          inputCategory.value = reminder.category;
+          inputPriority.value = reminder.priority;
+          inputRepeat.value = reminder.repeat || 'none';
+          inputNotes.value = reminder.notes || '';
+        } else {
+          titleEl.textContent = 'เพิ่มรายการช่วยเตือน';
+          editId.value = '';
+          inputTitle.value = '';
+          inputDatetime.value = toDatetimeLocalValue(Date.now() + 15 * 60 * 1000);
+          inputCategory.value = 'work';
+          inputPriority.value = 'medium';
+          inputRepeat.value = 'none';
+          inputNotes.value = '';
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        setTimeout(() => inputTitle.focus(), 50);
+      }
+
+      function closeFormModal() {
+        const modal = document.getElementById('formModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      // Filtering & Rendering
+      function getFilteredReminders() {
+        const now = Date.now();
+        const q = state.searchQuery.trim().toLowerCase();
+
+        let list = state.reminders.filter((r) => {
+          if (state.statusFilter === 'upcoming' && (r.completed || r.datetime <= now)) return false;
+          if (state.statusFilter === 'overdue' && (r.completed || r.datetime > now)) return false;
+          if (state.statusFilter === 'completed' && !r.completed) return false;
+          if (state.categoryFilter !== 'all' && r.category !== state.categoryFilter) return false;
+          if (q) {
+            const hay = (r.title + ' ' + (r.notes || '')).toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        list.sort((a, b) => {
+          if (a.completed !== b.completed) return a.completed ? 1 : -1;
+          if (state.sortBy === 'priority') {
+            const pw = (PRIORITY_META[b.priority]?.weight || 0) - (PRIORITY_META[a.priority]?.weight || 0);
+            if (pw !== 0) return pw;
+            return a.datetime - b.datetime;
+          }
+          if (state.sortBy === 'newest') {
+            return b.createdAt - a.createdAt;
+          }
+          return a.datetime - b.datetime;
+        });
+
+        return list;
+      }
+
+      function renderStats() {
+        const now = Date.now();
+        const total = state.reminders.length;
+        const completed = state.reminders.filter((r) => r.completed).length;
+        const overdue = state.reminders.filter((r) => !r.completed && r.datetime <= now).length;
+        const upcoming = state.reminders.filter((r) => !r.completed && r.datetime > now).length;
+
+        document.getElementById('statAll').textContent = total;
+        document.getElementById('statUpcoming').textContent = upcoming;
+        document.getElementById('statOverdue').textContent = overdue;
+        document.getElementById('statCompleted').textContent = completed;
+
+        document.querySelectorAll('.status-card').forEach((card) => {
+          const isActive = card.dataset.statusFilter === state.statusFilter;
+          card.classList.toggle('border-2', isActive);
+          card.classList.toggle('border-indigo-600', isActive);
+          card.classList.toggle('border', !isActive);
+          card.classList.toggle('border-slate-200', !isActive);
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function renderList() {
+        const container = document.getElementById('reminderList');
+        const emptyState = document.getElementById('emptyState');
+        const items = getFilteredReminders();
+
+        if (items.length === 0) {
+          container.innerHTML = '';
+          emptyState.classList.remove('hidden');
+          return;
+        }
+        emptyState.classList.add('hidden');
+
+        const toneStyles = {
+          indigo: 'bg-indigo-50 text-indigo-700 border-indigo-100',
+          amber: 'bg-amber-50 text-amber-700 border-amber-200',
+          rose: 'bg-rose-50 text-rose-700 border-rose-200',
+          emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+        };
+
+        container.innerHTML = items.map((r) => {
+          const cat = CATEGORY_META[r.category] || CATEGORY_META.other;
+          const pri = PRIORITY_META[r.priority] || PRIORITY_META.medium;
+          const cd = formatCountdown(r.datetime, r.completed);
+          const isOverdue = !r.completed && r.datetime <= Date.now();
+
+          return `
+            <article data-id="${r.id}" class="bg-white rounded-xl border ${isOverdue ? 'border-rose-200 bg-rose-50/20' : 'border-slate-200'} p-4 shadow-sm hover:shadow transition flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+              <div class="flex items-start gap-3 min-w-0 flex-1">
+                <button type="button" data-action="toggle" data-id="${r.id}" aria-label="สลับสถานะเสร็จสิ้น" class="mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition ${r.completed ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-300 hover:border-indigo-500 bg-white'}">
+                  ${r.completed ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
+                </button>
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-sm sm:text-base font-semibold break-words ${r.completed ? 'line-through text-slate-400' : 'text-slate-900'}">${escapeHtml(r.title)}</h3>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${cat.bg} ${cat.text} ${cat.border}">${cat.label}</span>
+                    <span class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                      <span class="w-2 h-2 rounded-full ${pri.dot}"></span>${pri.label}
+                    </span>
+                    ${r.repeat && r.repeat !== 'none' ? `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full"><i data-lucide="repeat" class="w-3 h-3"></i>${REPEAT_META[r.repeat]}</span>` : ''}
+                  </div>
+                  ${r.notes ? `<p class="text-xs sm:text-sm text-slate-500 mt-1 break-words">${escapeHtml(r.notes)}</p>` : ''}
+                  <div class="flex flex-wrap items-center gap-2 mt-2 text-xs text-slate-500">
+                    <span class="inline-flex items-center gap-1">
+                      <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate-400"></i>
+                      ${formatThaiDateTime(r.datetime)}
+                    </span>
+                    <span data-countdown-id="${r.id}" class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold border ${toneStyles[cd.tone]}">${cd.text}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                <button type="button" data-action="ics" data-id="${r.id}" class="p-2 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition" title="เพิ่มลงปฏิทิน (.ics)">
+                  <i data-lucide="calendar-plus" class="w-4 h-4"></i>
+                </button>
+                <button type="button" data-action="edit" data-id="${r.id}" class="p-2 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition" title="แก้ไข">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button type="button" data-action="delete" data-id="${r.id}" class="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition" title="ลบ">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </article>
+          `;
+        }).join('');
+
+        if (window.lucide) {
+          lucide.createIcons();
+        }
+      }
+
+      function renderSoundButton() {
+        const btn = document.getElementById('btnSoundToggle');
+        if (!btn) return;
+        btn.innerHTML = state.soundEnabled
+          ? '<i data-lucide="volume-2" class="w-4 h-4 text-indigo-600"></i><span class="hidden sm:inline">เสียง: เปิด</span>'
+          : '<i data-lucide="volume-x" class="w-4 h-4 text-slate-400"></i><span class="hidden sm:inline">เสียง: ปิด</span>';
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderAll() {
+        renderStats();
+        renderList();
+        renderSoundButton();
+      }
+
+      // Live 1-second tick for clock, countdowns & alarm checks
+      function tick() {
+        const now = Date.now();
+        const clockEl = document.getElementById('liveClock');
+        if (clockEl) {
+          try {
+            clockEl.textContent = new Intl.DateTimeFormat('th-TH', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit'
+            }).format(new Date(now));
+          } catch (e) {
+            clockEl.textContent = new Date(now).toLocaleString('th-TH');
+          }
+        }
+
+        let needsRerender = false;
+        state.reminders.forEach((r) => {
+          if (!r.completed && !r.notified && r.datetime <= now) {
+            r.notified = true;
+            saveStorage();
+            enqueueAlarm(r);
+            needsRerender = true;
+          }
+        });
+
+        if (needsRerender) {
+          renderStats();
+          renderList();
+        } else {
+          // Lightweight countdown text refresh
+          const toneStyles = {
+            indigo: 'bg-indigo-50 text-indigo-700 border-indigo-100',
+            amber: 'bg-amber-50 text-amber-700 border-amber-200',
+            rose: 'bg-rose-50 text-rose-700 border-rose-200',
+            emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          };
+          document.querySelectorAll('[data-countdown-id]').forEach((badge) => {
+            const rem = state.reminders.find((r) => r.id === badge.dataset.countdownId);
+            if (!rem) return;
+            const cd = formatCountdown(rem.datetime, rem.completed);
+            badge.textContent = cd.text;
+            badge.className = `inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold border ${toneStyles[cd.tone]}`;
+          });
+        }
+      }
+
+      // Bind Event Listeners
+      function bindEvents() {
+        document.getElementById('btnSoundToggle').addEventListener('click', () => {
+          state.soundEnabled = !state.soundEnabled;
+          saveStorage();
+          renderSoundButton();
+          if (state.soundEnabled) {
+            playChime();
+            showToast('เปิดเสียงแจ้งเตือนแล้ว', 'success');
+          } else {
+            showToast('ปิดเสียงแจ้งเตือนแล้ว', 'info');
+          }
+        });
+
+        document.getElementById('btnNotifyPerm').addEventListener('click', requestBrowserNotification);
+
+        document.getElementById('btnQuickTest').addEventListener('click', () => {
+          const testRem = {
+            id: generateId(),
+            title: 'ทดสอบการแจ้งเตือน (ครบ 5 วินาที)',
+            datetime: Date.now() + 5000,
+            category: 'other',
+            priority: 'high',
+            repeat: 'none',
+            notes: 'นี่คือการแจ้งเตือนทดสอบพร้อมเสียงและปุ่มเลื่อนปลุก',
+            completed: false,
+            notified: false,
+            createdAt: Date.now()
+          };
+          state.reminders.unshift(testRem);
+          state.statusFilter = 'all';
+          saveStorage();
+          renderAll();
+          // Unlock audio context on user click so chime plays reliably
+          try {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextClass && !audioCtx) audioCtx = new AudioContextClass();
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+          } catch (e) {}
+          showToast('สร้างการเตือนทดสอบแล้ว จะแจ้งเตือนใน 5 วินาที!', 'success');
+        });
+
+        document.getElementById('btnOpenAddModal').addEventListener('click', () => openFormModal(null));
+        document.getElementById('btnEmptyAdd').addEventListener('click', () => openFormModal(null));
+        document.getElementById('btnCloseFormModal').addEventListener('click', closeFormModal);
+        document.getElementById('btnCancelForm').addEventListener('click', closeFormModal);
+
+        document.getElementById('formModal').addEventListener('click', (e) => {
+          if (e.target.id === 'formModal') closeFormModal();
+        });
+
+        document.querySelectorAll('.preset-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const p = btn.dataset.preset;
+            let ts = Date.now();
+            if (p === '1m') ts += 60 * 1000;
+            else if (p === '15m') ts += 15 * 60 * 1000;
+            else if (p === '1h') ts += 60 * 60 * 1000;
+            else if (p === 'tomorrow9') ts = getTomorrowAt(9, 0);
+            document.getElementById('inputDatetime').value = toDatetimeLocalValue(ts);
+          });
+        });
+
+        document.getElementById('reminderForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const title = document.getElementById('inputTitle').value.trim();
+          const dtVal = document.getElementById('inputDatetime').value;
+          if (!title || !dtVal) return;
+
+          const ts = new Date(dtVal).getTime();
+          if (Number.isNaN(ts)) return;
+
+          const editId = document.getElementById('editId').value;
+          const payload = {
+            title,
+            datetime: ts,
+            category: document.getElementById('inputCategory').value,
+            priority: document.getElementById('inputPriority').value,
+            repeat: document.getElementById('inputRepeat').value,
+            notes: document.getElementById('inputNotes').value.trim()
+          };
+
+          if (editId) {
+            const idx = state.reminders.findIndex((r) => r.id === editId);
+            if (idx !== -1) {
+              state.reminders[idx] = {
+                ...state.reminders[idx],
+                ...payload,
+                notified: ts <= Date.now() ? state.reminders[idx].notified : false
+              };
+            }
+            showToast('อัปเดตรายการเรียบร้อยแล้ว', 'success');
+          } else {
+            state.reminders.unshift({
+              id: generateId(),
+              ...payload,
+              completed: false,
+              notified: false,
+              createdAt: Date.now()
+            });
+            showToast('เพิ่มรายการแจ้งเตือนเรียบร้อยแล้ว', 'success');
+          }
+
+          saveStorage();
+          closeFormModal();
+          renderAll();
+        });
+
+        // Status filter cards
+        document.querySelectorAll('.status-card').forEach((card) => {
+          card.addEventListener('click', () => {
+            state.statusFilter = card.dataset.statusFilter;
+            renderAll();
+          });
+        });
+
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+          state.searchQuery = e.target.value;
+          renderList();
+        });
+
+        document.getElementById('categoryFilter').addEventListener('change', (e) => {
+          state.categoryFilter = e.target.value;
+          renderList();
+        });
+
+        document.getElementById('sortSelect').addEventListener('change', (e) => {
+          state.sortBy = e.target.value;
+          renderList();
+        });
+
+        document.getElementById('btnExportAllIcs').addEventListener('click', () => {
+          const active = state.reminders.filter((r) => !r.completed);
+          downloadIcs(active, 'reminders.ics');
+        });
+
+        document.getElementById('btnClearCompleted').addEventListener('click', () => {
+          const count = state.reminders.filter((r) => r.completed).length;
+          if (count === 0) {
+            showToast('ไม่มีรายการที่เสร็จแล้วให้ล้าง', 'info');
+            return;
+          }
+          state.reminders = state.reminders.filter((r) => !r.completed);
+          saveStorage();
+          renderAll();
+          showToast(`ล้างรายการที่เสร็จแล้ว ${count} รายการ`, 'success');
+        });
+
+        // Delegated list item actions
+        document.getElementById('reminderList').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-action]');
+          if (!btn) return;
+          const action = btn.dataset.action;
+          const id = btn.dataset.id;
+          const rem = state.reminders.find((r) => r.id === id);
+          if (!rem) return;
+
+          if (action === 'toggle') toggleComplete(id);
+          else if (action === 'edit') openFormModal(rem);
+          else if (action === 'delete') deleteReminder(id);
+          else if (action === 'ics') downloadIcs([rem], `reminder-${id}.ics`);
+        });
+
+        // Alarm modal controls
+        document.getElementById('btnAlarmDone').addEventListener('click', () => {
+          const id = state.activeAlarmId;
+          if (id) toggleComplete(id);
+          advanceAlarmModal();
+        });
+
+        document.querySelectorAll('.snooze-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            snoozeActiveAlarm(Number(btn.dataset.snooze));
+          });
+        });
+
+        document.getElementById('btnAlarmDismiss').addEventListener('click', () => {
+          advanceAlarmModal();
+        });
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') closeFormModal();
+        });
+      }
+
+      // Initialize
+      loadStorage();
+      bindEvents();
+      updateNotificationButton();
+      renderAll();
+      tick();
+      if (tickInterval) clearInterval(tickInterval);
+      tickInterval = setInterval(tick, 1000);
+    })();
+  </script>
+</body>
+</html>
