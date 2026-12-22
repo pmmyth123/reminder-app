@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ระบบช่วยเตือนความจำและแจ้งเตือน</title>
+  <title>ระบบช่วยเตือนความจำและแจ้งเตือน (Cloud + Telegram)</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -49,6 +49,11 @@
       </div>
 
       <div class="flex items-center gap-2 flex-wrap">
+        <button id="btnCloudSettings" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition" title="ตั้งค่าการบันทึกบนคลาวด์และแจ้งเตือน Telegram">
+          <i data-lucide="cloud-off" class="w-4 h-4 text-slate-400"></i>
+          <span id="cloudStatusLabel">คลาวด์: ปิด</span>
+        </button>
+
         <button id="btnSoundToggle" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition" title="เปิด/ปิดเสียงแจ้งเตือน">
           <i data-lucide="volume-2" class="w-4 h-4 text-indigo-600"></i>
           <span class="hidden sm:inline">เสียง: เปิด</span>
@@ -141,6 +146,11 @@
           <option value="newest">เรียง: สร้างล่าสุด</option>
         </select>
 
+        <button id="btnSyncNow" type="button" class="hidden inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition" title="ดึงข้อมูลล่าสุดจาก Google Sheets">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          <span>ซิงก์</span>
+        </button>
+
         <button id="btnExportAllIcs" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 transition" title="ส่งออกรายการที่ยังไม่เสร็จเป็นไฟล์ปฏิทิน .ics">
           <i data-lucide="calendar-arrow-down" class="w-4 h-4 text-slate-500"></i>
           <span>ส่งออก .ics</span>
@@ -169,6 +179,51 @@
       </div>
     </section>
   </main>
+
+  <!-- Cloud & Telegram Settings Modal -->
+  <div id="cloudModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] overflow-y-auto scrollbar-thin">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+        <div class="flex items-center gap-2">
+          <i data-lucide="cloud" class="w-5 h-5 text-indigo-600"></i>
+          <h2 class="text-base font-bold text-slate-900">เชื่อมต่อคลาวด์ &amp; Telegram</h2>
+        </div>
+        <button id="btnCloseCloudModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition" aria-label="ปิดหน้าต่าง">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-100 text-xs sm:text-sm text-indigo-900 space-y-1">
+          <p class="font-semibold">วิธีใช้งานระบบคลาวด์ + แจ้งเตือน Telegram 24 ชม.</p>
+          <p class="text-indigo-800/90">นำ <strong>Web App URL</strong> ที่ได้จากการ Deploy Google Apps Script (<code>Code.gs</code>) มาวางด้านล่าง ข้อมูลทั้งหมดจะบันทึกลง Google Sheets ซิงก์ข้ามทุกเครื่อง และแจ้งเตือนเข้า Telegram อัตโนมัติแม้ปิดหน้าเว็บ</p>
+        </div>
+
+        <div>
+          <label for="inputApiUrl" class="block text-sm font-medium text-slate-700 mb-1">Google Apps Script Web App URL</label>
+          <input id="inputApiUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+          <p id="cloudStatusText" class="text-xs text-slate-500 mt-1.5">สถานะปัจจุบัน: ยังไม่ได้เชื่อมต่อ (บันทึกเฉพาะในเครื่องนี้)</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button id="btnSaveCloudUrl" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition">
+            <i data-lucide="check" class="w-4 h-4"></i>
+            <span>บันทึกและซิงก์ข้อมูล</span>
+          </button>
+
+          <button id="btnTestTelegram" type="button" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-medium border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 transition">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            <span>ทดสอบ Telegram</span>
+          </button>
+        </div>
+
+        <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
+          <button id="btnDisconnectCloud" type="button" class="text-xs font-medium text-rose-600 hover:text-rose-700 hover:underline">ตัดการเชื่อมต่อคลาวด์ (กลับไปใช้ในเครื่อง)</button>
+          <button id="btnCancelCloudModal" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition">ปิด</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Add / Edit Reminder Modal -->
   <div id="formModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
@@ -291,8 +346,12 @@
 
   <script>
     (function () {
+      // หากต้องการผูก URL คลาวด์ไว้ถาวรในไฟล์ สามารถวางลิงก์ Web App URL ตรงนี้ได้ (หรือกรอกผ่านปุ่ม "คลาวด์" บนหน้าเว็บก็ได้)
+      const DEFAULT_API_URL = '';
+
       const STORAGE_KEY = 'thai_smart_reminders_v1';
       const SOUND_KEY = 'thai_smart_reminders_sound_v1';
+      const API_URL_KEY = 'thai_smart_reminders_api_url_v1';
 
       const CATEGORY_META = {
         work: { label: 'งาน', bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200' },
@@ -322,12 +381,15 @@
         sortBy: 'time-asc',
         searchQuery: '',
         soundEnabled: true,
+        apiUrl: '',
+        isSyncing: false,
         alarmQueue: [],
         activeAlarmId: null
       };
 
       let audioCtx = null;
       let tickInterval = null;
+      let syncInterval = null;
 
       // Safe localStorage helpers
       function loadStorage() {
@@ -336,6 +398,9 @@
           if (savedSound !== null) {
             state.soundEnabled = savedSound === 'true';
           }
+          const savedUrl = localStorage.getItem(API_URL_KEY);
+          state.apiUrl = (savedUrl && savedUrl.trim()) ? savedUrl.trim() : DEFAULT_API_URL;
+
           const raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
@@ -345,7 +410,7 @@
             }
           }
         } catch (e) {
-          // Fallback to in-memory
+          state.apiUrl = DEFAULT_API_URL;
         }
         // Seed initial helpful sample reminders relative to current time
         const now = Date.now();
@@ -360,6 +425,7 @@
             notes: 'ลุกยืดเส้นยืดสายและพักสายตาจากหน้าจอ',
             completed: false,
             notified: false,
+            telegramSent: false,
             createdAt: now - 3000
           },
           {
@@ -372,6 +438,7 @@
             notes: 'ทบทวนรายการงานเร่งด่วนประจำวัน',
             completed: false,
             notified: false,
+            telegramSent: false,
             createdAt: now - 2000
           },
           {
@@ -384,6 +451,7 @@
             notes: 'เตรียมหัวข้ออัปเดตความคืบหน้า',
             completed: false,
             notified: false,
+            telegramSent: false,
             createdAt: now - 1000
           }
         ];
@@ -394,8 +462,98 @@
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state.reminders));
           localStorage.setItem(SOUND_KEY, String(state.soundEnabled));
+          localStorage.setItem(API_URL_KEY, state.apiUrl || '');
         } catch (e) {
           // Ignore storage restrictions
+        }
+      }
+
+      // Cloud Sync API helpers (Google Apps Script Web App)
+      function isCloudConnected() {
+        return Boolean(state.apiUrl && state.apiUrl.startsWith('https://'));
+      }
+
+      function renderCloudUI() {
+        const btn = document.getElementById('btnCloudSettings');
+        const label = document.getElementById('cloudStatusLabel');
+        const syncBtn = document.getElementById('btnSyncNow');
+        const statusText = document.getElementById('cloudStatusText');
+
+        if (isCloudConnected()) {
+          btn.classList.add('border-emerald-200', 'bg-emerald-50', 'text-emerald-700');
+          btn.classList.remove('border-slate-200', 'bg-white', 'text-slate-700');
+          btn.innerHTML = `<i data-lucide="cloud" class="w-4 h-4 text-emerald-600"></i><span id="cloudStatusLabel">${state.isSyncing ? 'กำลังซิงก์...' : 'คลาวด์: เชื่อมต่อ'}</span>`;
+          if (syncBtn) syncBtn.classList.remove('hidden');
+          if (statusText) {
+            statusText.textContent = 'สถานะปัจจุบัน: เชื่อมต่อ Google Sheets + Telegram แล้ว';
+            statusText.className = 'text-xs text-emerald-600 font-medium mt-1.5';
+          }
+        } else {
+          btn.classList.remove('border-emerald-200', 'bg-emerald-50', 'text-emerald-700');
+          btn.classList.add('border-slate-200', 'bg-white', 'text-slate-700');
+          btn.innerHTML = '<i data-lucide="cloud-off" class="w-4 h-4 text-slate-400"></i><span id="cloudStatusLabel">คลาวด์: ปิด</span>';
+          if (syncBtn) syncBtn.classList.add('hidden');
+          if (statusText) {
+            statusText.textContent = 'สถานะปัจจุบัน: ยังไม่ได้เชื่อมต่อ (บันทึกเฉพาะในเครื่องนี้)';
+            statusText.className = 'text-xs text-slate-500 mt-1.5';
+          }
+        }
+        if (window.lucide) lucide.createIcons();
+      }
+
+      async function cloudFetchList(silent = false) {
+        if (!isCloudConnected()) return false;
+        state.isSyncing = true;
+        renderCloudUI();
+        try {
+          const sep = state.apiUrl.includes('?') ? '&' : '?';
+          const res = await fetch(state.apiUrl + sep + 'action=list&_t=' + Date.now(), {
+            method: 'GET',
+            redirect: 'follow'
+          });
+          const data = await res.json();
+          if (data && data.ok && Array.isArray(data.reminders)) {
+            state.reminders = data.reminders;
+            saveStorage();
+            renderAll();
+            if (!silent) showToast('ซิงก์ข้อมูลจาก Google Sheets เรียบร้อยแล้ว', 'success');
+            return true;
+          }
+          if (!silent) showToast('ดึงข้อมูลคลาวด์ไม่สำเร็จ: ' + (data && data.error ? data.error : 'รูปแบบไม่ถูกต้อง'), 'error');
+          return false;
+        } catch (err) {
+          if (!silent) showToast('เชื่อมต่อคลาวด์ไม่ได้ กรุณาตรวจสอบ Web App URL และการตั้งค่าสิทธิ์ Anyone', 'error');
+          return false;
+        } finally {
+          state.isSyncing = false;
+          renderCloudUI();
+        }
+      }
+
+      async function cloudPost(payload, silent = true) {
+        if (!isCloudConnected()) return null;
+        state.isSyncing = true;
+        renderCloudUI();
+        try {
+          const res = await fetch(state.apiUrl, {
+            method: 'POST',
+            redirect: 'follow',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (data && data.ok && Array.isArray(data.reminders)) {
+            state.reminders = data.reminders;
+            saveStorage();
+            renderAll();
+          }
+          return data;
+        } catch (err) {
+          if (!silent) showToast('ส่งข้อมูลขึ้นคลาวด์ไม่สำเร็จ (บันทึกไว้ในเครื่องชั่วคราว)', 'error');
+          return { ok: false, error: String(err) };
+        } finally {
+          state.isSyncing = false;
+          renderCloudUI();
         }
       }
 
@@ -470,7 +628,7 @@
             audioCtx.resume();
           }
           const now = audioCtx.currentTime;
-          const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
+          const notes = [523.25, 659.25, 783.99, 1046.5];
           notes.forEach((freq, idx) => {
             const osc = audioCtx.createOscillator();
             const gain = audioCtx.createGain();
@@ -647,9 +805,10 @@
         const willComplete = !rem.completed;
         rem.completed = willComplete;
 
+        let nextRem = null;
         if (willComplete && rem.repeat && rem.repeat !== 'none') {
           const nextTs = computeNextOccurrence(rem.datetime, rem.repeat);
-          state.reminders.push({
+          nextRem = {
             id: generateId(),
             title: rem.title,
             datetime: nextTs,
@@ -659,16 +818,27 @@
             notes: rem.notes,
             completed: false,
             notified: false,
+            telegramSent: false,
             createdAt: Date.now()
-          });
+          };
+          state.reminders.push(nextRem);
           showToast(`ทำเสร็จแล้ว และสร้างรอบถัดไป (${REPEAT_META[rem.repeat]}) อัตโนมัติ`, 'success');
         } else if (willComplete) {
           showToast('ทำเครื่องหมายเสร็จเรียบร้อยแล้ว', 'success');
         } else {
-          if (rem.datetime > Date.now()) rem.notified = false;
+          if (rem.datetime > Date.now()) {
+            rem.notified = false;
+            rem.telegramSent = false;
+          }
         }
         saveStorage();
         renderAll();
+
+        if (isCloudConnected()) {
+          cloudPost({ action: 'upsert', reminder: rem }, false).then(() => {
+            if (nextRem) cloudPost({ action: 'upsert', reminder: nextRem }, false);
+          });
+        }
       }
 
       function deleteReminder(id) {
@@ -680,6 +850,9 @@
         saveStorage();
         renderAll();
         showToast('ลบรายการเรียบร้อยแล้ว', 'info');
+        if (isCloudConnected()) {
+          cloudPost({ action: 'delete', id }, false);
+        }
       }
 
       // Alarm Modal Logic
@@ -741,14 +914,32 @@
         if (rem) {
           rem.datetime = Date.now() + minutes * 60 * 1000;
           rem.notified = false;
+          rem.telegramSent = false;
           saveStorage();
           showToast(`เลื่อนการแจ้งเตือนออกไปอีก ${minutes} นาที`, 'info');
+          if (isCloudConnected()) {
+            cloudPost({ action: 'upsert', reminder: rem }, true);
+          }
         }
         advanceAlarmModal();
         renderAll();
       }
 
-      // Form Modal Logic
+      // Modals
+      function openCloudModal() {
+        const modal = document.getElementById('cloudModal');
+        document.getElementById('inputApiUrl').value = state.apiUrl || '';
+        renderCloudUI();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeCloudModal() {
+        const modal = document.getElementById('cloudModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
       function openFormModal(reminder = null) {
         const modal = document.getElementById('formModal');
         const titleEl = document.getElementById('formModalTitle');
@@ -892,6 +1083,7 @@
                       <span class="w-2 h-2 rounded-full ${pri.dot}"></span>${pri.label}
                     </span>
                     ${r.repeat && r.repeat !== 'none' ? `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full"><i data-lucide="repeat" class="w-3 h-3"></i>${REPEAT_META[r.repeat]}</span>` : ''}
+                    ${r.telegramSent ? '<span class="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full"><i data-lucide="send" class="w-3 h-3"></i>แจ้ง Telegram แล้ว</span>' : ''}
                   </div>
                   ${r.notes ? `<p class="text-xs sm:text-sm text-slate-500 mt-1 break-words">${escapeHtml(r.notes)}</p>` : ''}
                   <div class="flex flex-wrap items-center gap-2 mt-2 text-xs text-slate-500">
@@ -937,6 +1129,7 @@
         renderStats();
         renderList();
         renderSoundButton();
+        renderCloudUI();
       }
 
       // Live 1-second tick for clock, countdowns & alarm checks
@@ -973,7 +1166,6 @@
           renderStats();
           renderList();
         } else {
-          // Lightweight countdown text refresh
           const toneStyles = {
             indigo: 'bg-indigo-50 text-indigo-700 border-indigo-100',
             amber: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -992,6 +1184,56 @@
 
       // Bind Event Listeners
       function bindEvents() {
+        document.getElementById('btnCloudSettings').addEventListener('click', openCloudModal);
+        document.getElementById('btnCloseCloudModal').addEventListener('click', closeCloudModal);
+        document.getElementById('btnCancelCloudModal').addEventListener('click', closeCloudModal);
+        document.getElementById('cloudModal').addEventListener('click', (e) => {
+          if (e.target.id === 'cloudModal') closeCloudModal();
+        });
+
+        document.getElementById('btnSaveCloudUrl').addEventListener('click', async () => {
+          const url = document.getElementById('inputApiUrl').value.trim();
+          if (!url || !url.startsWith('https://')) {
+            showToast('กรุณากรอก Web App URL ที่ขึ้นต้นด้วย https://', 'error');
+            return;
+          }
+          state.apiUrl = url;
+          saveStorage();
+          const ok = await cloudFetchList(false);
+          if (ok) closeCloudModal();
+        });
+
+        document.getElementById('btnTestTelegram').addEventListener('click', async () => {
+          const url = document.getElementById('inputApiUrl').value.trim();
+          if (url && url.startsWith('https://')) {
+            state.apiUrl = url;
+            saveStorage();
+          }
+          if (!isCloudConnected()) {
+            showToast('กรุณาวาง Web App URL ก่อนกดทดสอบ Telegram', 'error');
+            return;
+          }
+          showToast('กำลังส่งข้อความทดสอบเข้า Telegram...', 'info');
+          const res = await cloudPost({ action: 'testTelegram' }, true);
+          if (res && res.ok) {
+            showToast('ส่งข้อความทดสอบเข้า Telegram สำเร็จแล้ว!', 'success');
+          } else {
+            showToast('ส่งไม่สำเร็จ: ' + (res && res.error ? res.error : 'ตรวจสอบ Token/Chat ID ใน Code.gs'), 'error');
+          }
+        });
+
+        document.getElementById('btnDisconnectCloud').addEventListener('click', () => {
+          state.apiUrl = '';
+          saveStorage();
+          renderCloudUI();
+          closeCloudModal();
+          showToast('ตัดการเชื่อมต่อคลาวด์แล้ว (กลับไปใช้ข้อมูลในเครื่อง)', 'info');
+        });
+
+        document.getElementById('btnSyncNow').addEventListener('click', () => {
+          cloudFetchList(false);
+        });
+
         document.getElementById('btnSoundToggle').addEventListener('click', () => {
           state.soundEnabled = !state.soundEnabled;
           saveStorage();
@@ -1017,19 +1259,22 @@
             notes: 'นี่คือการแจ้งเตือนทดสอบพร้อมเสียงและปุ่มเลื่อนปลุก',
             completed: false,
             notified: false,
+            telegramSent: false,
             createdAt: Date.now()
           };
           state.reminders.unshift(testRem);
           state.statusFilter = 'all';
           saveStorage();
           renderAll();
-          // Unlock audio context on user click so chime plays reliably
           try {
             const AudioContextClass = window.AudioContext || window.webkitAudioContext;
             if (AudioContextClass && !audioCtx) audioCtx = new AudioContextClass();
             if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
           } catch (e) {}
           showToast('สร้างการเตือนทดสอบแล้ว จะแจ้งเตือนใน 5 วินาที!', 'success');
+          if (isCloudConnected()) {
+            cloudPost({ action: 'upsert', reminder: testRem }, true);
+          }
         });
 
         document.getElementById('btnOpenAddModal').addEventListener('click', () => openFormModal(null));
@@ -1072,30 +1317,40 @@
             notes: document.getElementById('inputNotes').value.trim()
           };
 
+          let savedItem = null;
           if (editId) {
             const idx = state.reminders.findIndex((r) => r.id === editId);
             if (idx !== -1) {
+              const isFuture = ts > Date.now();
               state.reminders[idx] = {
                 ...state.reminders[idx],
                 ...payload,
-                notified: ts <= Date.now() ? state.reminders[idx].notified : false
+                notified: isFuture ? false : state.reminders[idx].notified,
+                telegramSent: isFuture ? false : Boolean(state.reminders[idx].telegramSent)
               };
+              savedItem = state.reminders[idx];
             }
             showToast('อัปเดตรายการเรียบร้อยแล้ว', 'success');
           } else {
-            state.reminders.unshift({
+            savedItem = {
               id: generateId(),
               ...payload,
               completed: false,
               notified: false,
+              telegramSent: false,
               createdAt: Date.now()
-            });
+            };
+            state.reminders.unshift(savedItem);
             showToast('เพิ่มรายการแจ้งเตือนเรียบร้อยแล้ว', 'success');
           }
 
           saveStorage();
           closeFormModal();
           renderAll();
+
+          if (savedItem && isCloudConnected()) {
+            cloudPost({ action: 'upsert', reminder: savedItem }, false);
+          }
         });
 
         // Status filter cards
@@ -1136,6 +1391,9 @@
           saveStorage();
           renderAll();
           showToast(`ล้างรายการที่เสร็จแล้ว ${count} รายการ`, 'success');
+          if (isCloudConnected()) {
+            cloudPost({ action: 'clearCompleted' }, false);
+          }
         });
 
         // Delegated list item actions
@@ -1171,7 +1429,10 @@
         });
 
         document.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape') closeFormModal();
+          if (e.key === 'Escape') {
+            closeFormModal();
+            closeCloudModal();
+          }
         });
       }
 
@@ -1181,8 +1442,20 @@
       updateNotificationButton();
       renderAll();
       tick();
+
       if (tickInterval) clearInterval(tickInterval);
       tickInterval = setInterval(tick, 1000);
+
+      if (syncInterval) clearInterval(syncInterval);
+      syncInterval = setInterval(() => {
+        if (isCloudConnected() && !state.isSyncing) {
+          cloudFetchList(true);
+        }
+      }, 30000);
+
+      if (isCloudConnected()) {
+        cloudFetchList(true);
+      }
     })();
   </script>
 </body>
